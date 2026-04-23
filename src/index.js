@@ -11,22 +11,9 @@ const pathVideos = `${pathDownload}/videos`;
 const pathAudios = `${pathDownload}/audios`;
 const ytDlpBin = path.resolve("./bin/yt-dlp.exe");
 
-const isAudio = false;
-const outputPath = isAudio ? pathAudios : pathVideos;
 
 function createFolder(nameFolder) {
   fs.mkdirSync(nameFolder, { recursive: true });
-}
-
-function dateCurrentFormat() {
-  return new Intl.DateTimeFormat("pt-BR", {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour12: false,
-  })
-    .format(new Date())
-    .replaceAll("/", "-");
 }
 
 function downloadFile(url, dest) {
@@ -73,6 +60,55 @@ function runYtDlp(args) {
   });
 }
 
+function buildArgs(youtubeUrl, folderPath, isAudio) {
+  const format = isAudio
+    ? "bestaudio/best"
+    : "bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[acodec^=mp4a][ext=m4a]/bestvideo[vcodec^=avc1]+bestaudio[acodec^=mp4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best";
+
+  const args = [
+    "-f", format,
+    "--ffmpeg-location", path.dirname(ffmpegStatic),
+    "-o", `${folderPath}/%(title)s.%(ext)s`,
+    "--no-playlist",
+    youtubeUrl,
+  ];
+
+  if (isAudio) {
+    args.push(
+      "-x",
+      "--audio-format", "mp3",
+      "--audio-quality", "0"
+    );
+  } else {
+    args.push(
+      "--merge-output-format", "mp4",
+      "--postprocessor-args", "ffmpeg:-vcodec libx264 -acodec aac",
+      "--recode-video", "mp4"
+    );
+  }
+
+  return args;
+}
+
+async function downloadGroup(group) {
+  const isAudio = group.format === "audio";
+  const outputPath = isAudio ? pathAudios : pathVideos;
+  const folderPath = `${outputPath}/${group.folderName}`;
+  createFolder(folderPath);
+
+  console.log(`\n======== Pasta: ${group.folderName} [${group.format}] (${group.urls.length} itens) ========\n`);
+
+  for (const youtubeUrl of group.urls) {
+    console.log(`========> downloading "${youtubeUrl}"`);
+    try {
+      await runYtDlp(buildArgs(youtubeUrl, folderPath, isAudio));
+      console.log(`========> done`);
+    } catch (error) {
+      console.log(`========> erro: ${error.message}`);
+    }
+  }
+}
+
 async function downloadVideos() {
   await ensureYtDlp();
 
@@ -80,37 +116,13 @@ async function downloadVideos() {
   createFolder(pathVideos);
   createFolder(pathAudios);
 
-  const folderPath = `${outputPath}/${dateCurrentFormat()}`;
-  createFolder(folderPath);
-
   console.log(`\n======== Start download videos ========\n`);
 
-  try {
-    for (const youtubeUrl of youtubeUrls) {
-      console.log(`========> downloading "${youtubeUrl}"`);
-
-      const format = isAudio
-        ? "bestaudio[ext=m4a]/bestaudio"
-        : "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best";
-
-      const ext = isAudio ? "%(ext)s" : "mp4";
-
-      await runYtDlp([
-        "-f", format,
-        "--ffmpeg-location", path.dirname(ffmpegStatic),
-        "--merge-output-format", "mp4",
-        "-o", `${folderPath}/%(title)s.${ext}`,
-        "--no-playlist",
-        youtubeUrl,
-      ]);
-
-      console.log(`========> done`);
-    }
-  } catch (error) {
-    console.log(`\n======== Download error ${error}`);
-  } finally {
-    console.log("\n======== End download videos ========\n");
+  for (const group of youtubeUrls) {
+    await downloadGroup(group);
   }
+
+  console.log("\n======== End download videos ========\n");
 }
 
 downloadVideos();
