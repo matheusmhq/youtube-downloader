@@ -98,8 +98,11 @@ async function downloadGroup(group) {
 
   console.log(`\n======== Pasta: ${group.folderName} [${group.format}] (${group.urls.length} itens) ========\n`);
 
-  for (const youtubeUrl of group.urls) {
-    console.log(`========> downloading "${youtubeUrl}"`);
+  const total = group.urls.length;
+  for (let i = 0; i < total; i++) {
+    const youtubeUrl = group.urls[i];
+    const remaining = total - (i + 1);
+    console.log(`========> [${i + 1}/${total}] (faltam ${remaining}) downloading "${youtubeUrl}"`);
     try {
       await runYtDlp(buildArgs(youtubeUrl, folderPath, isAudio));
       console.log(`========> done`);
